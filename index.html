@@ -62,10 +62,12 @@ details li{margin:6px 0}
 <button role="tab" id="t-fiches" aria-selected="true">Fiches</button>
 <button role="tab" id="t-quiz" aria-selected="false">Quiz</button>
 <button role="tab" id="t-cartes" aria-selected="false">Cartes</button>
+<button role="tab" id="t-sujets" aria-selected="false">Sujets</button>
 </div>
 <section id="fiches"></section>
 <section id="quiz" hidden><div id="qsel"></div><div id="qbody"></div></section>
 <section id="cartes" hidden></section>
+<section id="sujets" hidden></section>
 </div>
 <script>
 const FICHES=[
@@ -350,7 +352,7 @@ const D={
 };
 let cur=store.get("cours","803");if(!D[cur])cur="803";
 let qi,score,done,ci,flip,known,onlyReview,tab=store.get("tab","fiches");
-const tabs=["fiches","quiz","cartes"];
+const tabs=["fiches","quiz","cartes","sujets"];
 function show(n){tab=n;store.set("tab",n);tabs.forEach(t=>{$("#"+t).hidden=t!==n;$("#t-"+t).setAttribute("aria-selected",t===n)})}
 tabs.forEach(t=>$("#t-"+t).onclick=()=>show(t));
 function loadCourse(c){
@@ -366,7 +368,7 @@ d.CHQ.forEach((r,i)=>sel.add(new Option(r[0]+" ("+(r[2]-r[1])+" questions)",i)))
 sel.onchange=()=>{const r=d.CHQ[sel.value];QS=d.Q.slice(r[1],r[2]);qi=0;score=0;renderQuiz()};
 $("#qsel").innerHTML="";$("#qsel").appendChild(sel);
 renderQuiz();
-known=store.get(d.key,{});onlyReview=false;ci=0;flip=false;renderCards();
+known=store.get(d.key,{});onlyReview=false;ci=0;flip=false;renderCards();renderSujets();
 }
 function renderQuiz(){
 const box=$("#qbody");
@@ -396,6 +398,40 @@ $("#kn").onclick=()=>{known[i]=true;store.set(D[cur].key,known);flip=false;if(on
 $("#rv").onclick=()=>{known[i]=false;store.set(D[cur].key,known);next()};
 $("#nc").onclick=next;
 $("#ov").onchange=e=>{onlyReview=e.target.checked;ci=0;flip=false;renderCards()};
+}
+const SUJ=[
+["Quelles sont les trois contraintes structurantes ? Donne un exemple de données traitées en ligne et un autre hors ligne.","1","Mémoire bornée (on garde un résumé), passage unique (chaque exemple est vu une fois), distribution non stationnaire (le phénomène évolue). En ligne : flux de transactions ou de capteurs, décision avant la fin du calcul. Hors ligne : un jeu qui tient en mémoire (Pandas, scikit-learn) ou un traitement par lot nocturne."],
+["Réentraînement périodique : pourquoi n’est-ce pas de l’apprentissage en ligne ?","1 ou 2","Le modèle reste figé entre deux réentraînements : latence de détection, coût de relecture, période choisie arbitrairement. Un algorithme en ligne doit respecter trois clauses : mémoire indépendante de n, un seul passage, coût par exemple borné."],
+["La notion d’oubli en apprentissage en ligne.","1 ou 2","Sans oubli (fenêtre d’ancrage), le modèle devient sourd aux changements. Fenêtre amortie : poids λ^âge, deux accumulateurs, mémoire effective 1/(1−λ) (λ = 0,99 donne 100 exemples). Oublier permet de suivre la dérive."],
+["Différence entre l’apprentissage hors ligne et en ligne.","1 ou 2","Hors ligne : on relit, on garde tout, on choisit le moment, modèle figé (une photo). En ligne : flux sans fin, réponses différées, modèle courant mis à jour (un état). Protocole : prédire d’abord, puis apprendre."],
+["Garder les mille premiers exemples : quel principe, et pourquoi est-ce une mauvaise idée ?","3","Principe de l’échantillon d’un flux. Garder les k premiers donne un échantillon daté : il ne représente pas la suite. Le réservoir (t-ième entre avec probabilité k/t) donne à chaque élément la probabilité k/n à tout instant."],
+["Le problème des classes rares dans un échantillon.","3","Un échantillon uniforme en capte peu et leur estimation est très variable. Remède : réserver des places aux classes rares et repondérer (poids = 1 / chance d’être retenu). Uniforme n’est pas fidèle."],
+["Bloom, Count-Min, Misra-Gries : quand utiliser chacun, et quand ne pas l’utiliser ?","4","Bloom : appartenance (faux positifs seulement) ; pas pour compter, supprimer ni énumérer. Count-Min : fréquences (surestime) ; mauvais pour les clés rares. Misra-Gries : éléments fréquents (> N/k), sous-estime d’au plus N/k ; pas pour les rares ni les comptes exacts."],
+["HyperLogLog : à quoi sert-il et comment fonctionne-t-il ?","4","Compte les valeurs distinctes. Rang du premier 1 de l’empreinte, m registres, moyenne harmonique. Erreur ≈ 1,04/√m ; 16 384 registres = 16 Ko ≈ 0,8 %."],
+["Le concept du perceptron et sa comparaison avec d’autres algorithmes.","5","Il corrige ses poids seulement sur erreur (w += y·x, b += y), sans pas à régler ni probabilité ; il ne converge pas si les classes ne sont pas séparables. La logistique donne une probabilité (gradient y − p, entropie croisée) ; la descente stochastique corrige de pas × écart × colonne."],
+["Le pas d’apprentissage : comment l’interpréter ?","5","Trop petit : apprentissage lent. Trop grand : divergence. Décroissant : la droite se pose (regret sous-linéaire si le flux est stable). Constant : suit les changements mais bruite. AdaGrad et Adam règlent un pas par colonne."],
+["Classe rare : quelles métriques utiliser, et quand utiliser précision ou rappel ?","5","L’exactitude trompe (classe à 1 % : 99,1 % d’exactitude pour 9,6 % de rappel). Précision = VP/(VP+FP), à privilégier quand les fausses alarmes coûtent. Rappel = VP/(VP+FN), quand rater un cas coûte (fraude). F1 = 2PR/(P+R). Le seuil est un choix."],
+["Les façons de garder une information d’un flux.","6","Compter (Naive Bayes, exact, l’ordre n’y change rien), décider (arbre de Hoeffding, garantie probabiliste), garder des exemples (kNN, garantie asymptotique)."],
+["La borne de Hoeffding.","6","P(|moyenne observée − vraie| ≥ ε) ≤ δ avec ε = R·√(ln(2/δ)/2n). Hypothèses : valeurs bornées (amplitude R), arrivées indépendantes, une seule loi. Diviser ε par 10 coûte n × 100."],
+["Différence entre un arbre de décision et un arbre de Hoeffding.","6","Le premier relit tout et choisit la meilleure colonne (gain d’entropie). Le second ne garde que des compteurs dans les feuilles, examine toutes les 200 arrivées, sépare quand G₁ − G₂ > ε (décision définitive) et utilise la règle d’égalité τ quand les gains se valent."],
+["kNN hors ligne et en ligne : différence et avantage de l’un par rapport à l’autre.","6","Hors ligne : garde tous les exemples, précis si le phénomène est stable (Cover-Hart). En ligne : fenêtre ou réservoir de W exemples, mémoire bornée, s’adapte à la rupture, mais coûte W distances par prédiction et renonce à la garantie asymptotique."],
+["Les deux mémoires bornées.","6","La fenêtre représente le présent (les derniers exemples). Le réservoir représente le passé (échantillon uniforme). Après une rupture, la fenêtre se rétablit plus vite."],
+["Déterminer les différents types de dérives.","7","Réelle (P(y|x) change : la frontière bouge) ou virtuelle (seul P(x) change). Formes : soudaine, graduelle, incrémentale, récurrente. Critère unique : à réservation identique, la réponse a-t-elle changé ? Le taux global ne tranche pas."],
+["Le concept d’aberration.","7","Un événement ponctuel (tempête de neige) n’est pas une dérive : on attend qu’il dure avant d’oublier le passé, pour ne pas réapprendre sur du bruit (coût de 1,3 point pendant 6 semaines)."],
+["Quel détecteur de rupture choisir ?","8","CUSUM : valeur normale connue (k = moitié du décalage, h par rejeu de la période calme). Page-Hinkley : valeur normale inconnue, sans étiquette. DDM : taux d’erreur (avertissement +2s, dérive +3s). EDDM : dérives lentes (distance entre erreurs). ADWIN : fenêtre adaptative, mémoire en log. Choisir selon : étiquettes disponibles, valeur normale connue, usage de l’alarme."],
+["Le clustering appliqué aux données massives.","9","On résume en ligne (micro-agrégats N, LS, SS) puis on regroupe le résumé hors ligne. CluStream (périodes après coup), DenStream (formes quelconques, pas de k, oubli progressif, détecte la nouveauté), StreamKM++ (coreset garanti, flux stable)."],
+["Pourquoi K-means et DBSCAN ne sont pas applicables à la donnée massive.","9","Les deux exigent de relire l’ensemble des points : K-means relit tout à chaque itération et fixe k ; DBSCAN exige un index de voisinage sur tous les points. Cela viole mémoire bornée et passage unique."],
+["Les trois façons de partitionner.","10","Tourniquet (équilibré, sans lien avec la clé), intervalles, hachage stable (h, pas le hash() de Python). La clé est ce qu’il faut réunir sur une machine. Changer de clé change de machine pour 87,5 % des cas."],
+["Le principe de la clé chaude et comment s’en débarrasser.","10","Une valeur porte une grosse part du flux (15 %) : la machine la plus lente donne le rythme. Remède : salage (suffixe h(id) mod 32), seulement pour ce qui se recolle par somme (compte, taux), pas pour la médiane."],
+["Le principe de dédoublonner.","10","Livraison au moins une fois : on accuse après traitement et on dédoublonne par identifiant de transaction (idempotence), avec des filtres de Bloom du jour et de la veille. Un faux positif jette une vraie transaction (taux très faible)."],
+["Comment faire tourner de grandes quantités de données sur de petites surfaces ? (ligne que je n’ai pas pu confirmer)","10 ou 11","Lecture probable : calcul en périphérie ou mémoire bornée. Résumer plutôt que garder (échantillon, Bloom, Count-Min, micro-agrégats) ; au terminal, décider localement et quantifier en 8 bits (4× moins d’octets, même exactitude). À confirmer auprès de ton collègue."],
+["Le filigrane.","10","Filigrane = plus grand temps d’événement vu − L. Le filigrane global est le plus bas des machines. L arbitre alerte rapide et compte complet. On travaille en temps de l’événement, pas en temps de réception."],
+["Principe de l’apprentissage synchrone, asynchrone, borné et de l’apprentissage fédéré.","11","Synchrone : barrière, la machine la plus lente fixe le rythme. Asynchrone : gradients périmés (retard moyen m − 1). Borné (SSP) : avance limitée à s pas. Fédéré : les données restent, les poids voyagent (FedAvg : K pas locaux puis moyenne pondérée) ; en non IID, dérive client, remèdes peu de pas locaux, FedProx, personnalisation."]
+];
+function renderSujets(){
+const box=$("#sujets");
+if(cur!=="919"){box.innerHTML='<p class="note">Pas de liste de sujets pour le 803. Cet onglet est utilisé par le 8INF919.</p>';return}
+box.innerHTML='<p class="note">Sujets du 919 relevés dans les notes d’un collègue (indications du professeur, non vérifiées). Réponds à voix haute, puis ouvre la question pour vérifier.</p>'+SUJ.map(s=>`<details><summary>${s[0]}</summary><ul><li><em>Cours ${s[1]}.</em> ${s[2]}</li></ul></details>`).join("");
 }
 ["803","919"].forEach(k=>$("#c-"+k).onclick=()=>loadCourse(k));
 loadCourse(cur);show(tabs.includes(tab)?tab:"fiches");
